@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { useListConversations, getListConversationsQueryKey, useDeleteConversation } from "@workspace/api-client-react";
 import { formatPhoneNumber, formatTimeAgo } from "@/lib/format";
@@ -9,7 +9,6 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Search, Trash2, ArrowRight, MessageSquare, AlertCircle } from "lucide-react";
-import { useDebounce } from "@/hooks/use-debounce";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,21 +23,18 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-// Simple debounce hook for local use
-function useLocalDebounce<T>(value: T, delay: number): T {
+function useDebounce<T>(value: T, delay: number): T {
   const [debouncedValue, setDebouncedValue] = useState<T>(value);
-  import("react").then((React) => {
-    React.useEffect(() => {
-      const handler = setTimeout(() => setDebouncedValue(value), delay);
-      return () => clearTimeout(handler);
-    }, [value, delay]);
-  });
+  useEffect(() => {
+    const handler = setTimeout(() => setDebouncedValue(value), delay);
+    return () => clearTimeout(handler);
+  }, [value, delay]);
   return debouncedValue;
 }
 
 export default function Conversations() {
   const [search, setSearch] = useState("");
-  const debouncedSearch = useLocalDebounce(search, 500);
+  const debouncedSearch = useDebounce(search, 500);
   const queryClient = useQueryClient();
 
   const { data, isLoading, isError } = useListConversations({
