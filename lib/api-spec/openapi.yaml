@@ -3,20 +3,30 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: WhatsApp AI Voice Agent API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: conversations
+    description: Conversation memory management
+  - name: calls
+    description: Call logs and rate limiting
+  - name: stats
+    description: Dashboard summary statistics
+  - name: setup
+    description: Setup configuration status
+  - name: webhooks
+    description: Twilio webhook endpoints
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +34,220 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /conversations:
+    get:
+      operationId: listConversations
+      tags: [conversations]
+      summary: List all conversation sessions
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated list of conversations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationListResponse"
+
+  /conversations/{sessionId}:
+    get:
+      operationId: getConversation
+      tags: [conversations]
+      summary: Get conversation by session ID
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Conversation details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+        "404":
+          description: Not found
+
+    delete:
+      operationId: deleteConversation
+      tags: [conversations]
+      summary: Delete a conversation
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResult"
+
+  /calls:
+    get:
+      operationId: listCalls
+      tags: [calls]
+      summary: List call rate limit records
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: blocked
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Call rate limit records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallLimitListResponse"
+
+  /calls/{phoneNumber}/unblock:
+    post:
+      operationId: unblockPhone
+      tags: [calls]
+      summary: Unblock a phone number and reset its call count
+      parameters:
+        - name: phoneNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Unblocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallLimit"
+
+  /calls/{phoneNumber}/block:
+    post:
+      operationId: blockPhone
+      tags: [calls]
+      summary: Manually block a phone number
+      parameters:
+        - name: phoneNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Blocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallLimit"
+
+  /stats:
+    get:
+      operationId: getDashboardStats
+      tags: [stats]
+      summary: Get dashboard summary statistics
+      responses:
+        "200":
+          description: Dashboard stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /setup/status:
+    get:
+      operationId: getSetupStatus
+      tags: [setup]
+      summary: Get configuration status - which env vars and services are configured
+      responses:
+        "200":
+          description: Setup status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupStatus"
+
+  /webhooks/whatsapp:
+    post:
+      operationId: handleWhatsAppWebhook
+      tags: [webhooks]
+      summary: Receive WhatsApp text message from Twilio
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                Body:
+                  type: string
+                From:
+                  type: string
+                To:
+                  type: string
+                MessageSid:
+                  type: string
+      responses:
+        "200":
+          description: Twilio TwiML response
+          content:
+            application/xml:
+              schema:
+                type: string
+
+  /webhooks/voice:
+    post:
+      operationId: handleVoiceWebhook
+      tags: [webhooks]
+      summary: Receive incoming voice call from Twilio, return SIP TwiML
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                From:
+                  type: string
+                To:
+                  type: string
+                CallSid:
+                  type: string
+                Direction:
+                  type: string
+      responses:
+        "200":
+          description: Twilio TwiML response
+          content:
+            application/xml:
+              schema:
+                type: string
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +255,155 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    ConversationMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        timestamp:
+          type: string
+      required: [role, content]
+
+    Conversation:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        userPhone:
+          type: string
+        conversationHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConversationMessage"
+        lastUpdated:
+          type: string
+        contextWindowCount:
+          type: integer
+        messageCount:
+          type: integer
+      required: [sessionId, userPhone, conversationHistory, lastUpdated, contextWindowCount, messageCount]
+
+    ConversationListResponse:
+      type: object
+      properties:
+        conversations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Conversation"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required: [conversations, total, page, limit]
+
+    CallLimit:
+      type: object
+      properties:
+        phoneNumber:
+          type: string
+        callCount:
+          type: integer
+        lastCallTime:
+          type: string
+          nullable: true
+        blocked:
+          type: boolean
+      required: [phoneNumber, callCount, blocked]
+
+    CallLimitListResponse:
+      type: object
+      properties:
+        calls:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallLimit"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required: [calls, total, page, limit]
+
+    DashboardStats:
+      type: object
+      properties:
+        totalConversations:
+          type: integer
+        totalMessages:
+          type: integer
+        totalCalls:
+          type: integer
+        blockedNumbers:
+          type: integer
+        activeConversations:
+          type: integer
+        callsLast24h:
+          type: integer
+        messagesLast24h:
+          type: integer
+      required:
+        - totalConversations
+        - totalMessages
+        - totalCalls
+        - blockedNumbers
+        - activeConversations
+        - callsLast24h
+        - messagesLast24h
+
+    SetupService:
+      type: object
+      properties:
+        name:
+          type: string
+        configured:
+          type: boolean
+        required:
+          type: boolean
+        description:
+          type: string
+        envVars:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              set:
+                type: boolean
+              description:
+                type: string
+            required: [key, set, description]
+      required: [name, configured, required, description, envVars]
+
+    SetupStatus:
+      type: object
+      properties:
+        overall:
+          type: string
+          enum: [not_started, in_progress, complete]
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetupService"
+        configuredCount:
+          type: integer
+        totalCount:
+          type: integer
+      required: [overall, services, configuredCount, totalCount]
+
+    DeleteResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required: [success, message]
